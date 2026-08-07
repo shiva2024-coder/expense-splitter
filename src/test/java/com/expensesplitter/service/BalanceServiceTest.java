@@ -1,0 +1,112 @@
+package com.expensesplitter.service;
+
+import com.expensesplitter.dto.BalanceResponse;
+import com.expensesplitter.model.Expense;
+import com.expensesplitter.model.ExpenseSplit;
+import com.expensesplitter.model.Group;
+import com.expensesplitter.model.Member;
+import com.expensesplitter.model.SplitType;
+import com.expensesplitter.repository.ExpenseRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class BalanceServiceTest {
+
+    @Mock
+    private ExpenseRepository expenseRepository;
+
+    @Mock
+    private GroupService groupService;
+
+    @Mock
+    private MemberService memberService;
+
+    @InjectMocks
+    private BalanceService balanceService;
+
+    private Group group;
+    private Member alice;
+    private Member bob;
+    private Member charlie;
+
+    @BeforeEach
+    void setUp() {
+        balanceService = new BalanceService(expenseRepository, groupService, memberService);
+
+        group = new Group();
+        group.setId(1L);
+        group.setName("Bangkok Trip");
+
+        alice = member(1L, "Alice");
+        bob = member(2L, "Bob");
+        charlie = member(3L, "Charlie");
+    }
+
+    @Test
+    void getBalances_shouldCalculateNetBalancesFromExpenses() {
+        when(groupService.findGroupOrThrow(1L)).thenReturn(group);
+        when(memberService.getMembers(1L)).thenReturn(List.of(
+                new com.expensesplitter.dto.MemberResponse(1L, "Alice"),
+                new com.expensesplitter.dto.MemberResponse(2L, "Bob"),
+                new com.expensesplitter.dto.MemberResponse(3L, "Charlie")
+        ));
+        when(memberService.findMemberInGroupOrThrow(1L, 1L)).thenReturn(alice);
+        when(memberService.findMemberInGroupOrThrow(1L, 2L)).thenReturn(bob);
+        when(memberService.findMemberInGroupOrThrow(1L, 3L)).thenReturn(charlie);
+        when(expenseRepository.findByGroupIdWithSplits(1L)).thenReturn(List.of(
+                expense(alice, bob, "40.00"),
+                expense(bob, charlie, "40.00"),
+                expense(charlie, alice, "10.00")
+        ));
+
+        List<BalanceResponse> balances = balanceService.getBalances(1L);
+
+        assertThat(findBalance(balances, "Alice")).isEqualByComparingTo("30.00");
+        assertThat(findBalance(balances, "Bob")).isEqualByComparingTo("0.00");
+        assertThat(findBalance(balances, "Charlie")).isEqualByComparingTo("-30.00");
+    }
+
+    private BigDecimal findBalance(List<BalanceResponse> balances, String name) {
+        return balances.stream()
+                .filter(balance -> balance.getMemberName().equals(name))
+                .findFirst()
+                .orElseThrow()
+                .getNetBalance();
+    }
+
+    private Member member(Long id, String name) {
+        Member member = new Member();
+        member.setId(id);
+        member.setName(name);
+        member.setGroup(group);
+        return member;
+    }
+
+    private Expense expense(Member payer, Member beneficiary, String amount) {
+        Expense expense = new Expense();
+        expense.setDescription("Transfer");
+        expense.setAmount(new BigDecimal(amount));
+        expense.setSplitType(SplitType.CUSTOM);
+        expense.setGroup(group);
+        expense.setPayer(payer);
+
+        ExpenseSplit split = new ExpenseSplit();
+        split.setExpense(expense);
+        split.setMember(beneficiary);
+        split.setShareAmount(new BigDecimal(amount));
+        expense.getSplits().add(split);
+
+        return expense;
+    }
+}
