@@ -18,6 +18,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -75,6 +76,86 @@ class BalanceServiceTest {
         assertThat(findBalance(balances, "Alice")).isEqualByComparingTo("30.00");
         assertThat(findBalance(balances, "Bob")).isEqualByComparingTo("0.00");
         assertThat(findBalance(balances, "Charlie")).isEqualByComparingTo("-30.00");
+    }
+
+    @Test
+    void getBalances_shouldReturnZeroForAllMembersWithNoExpenses() {
+        when(groupService.findGroupOrThrow(1L)).thenReturn(group);
+        when(memberService.getMembers(1L)).thenReturn(List.of(
+                new com.expensesplitter.dto.MemberResponse(1L, "Alice"),
+                new com.expensesplitter.dto.MemberResponse(2L, "Bob")
+        ));
+        when(memberService.findMemberInGroupOrThrow(1L, 1L)).thenReturn(alice);
+        when(memberService.findMemberInGroupOrThrow(1L, 2L)).thenReturn(bob);
+        when(expenseRepository.findByGroupIdWithSplits(1L)).thenReturn(List.of());
+
+        List<BalanceResponse> balances = balanceService.getBalances(1L);
+
+        assertThat(findBalance(balances, "Alice")).isEqualByComparingTo("0.00");
+        assertThat(findBalance(balances, "Bob")).isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void getBalances_shouldThrowWhenGroupNotFound() {
+        when(groupService.findGroupOrThrow(1L))
+                .thenThrow(new com.expensesplitter.exception.ResourceNotFoundException("Group not found"));
+
+        assertThatThrownBy(() -> balanceService.getBalances(1L))
+                .isInstanceOf(com.expensesplitter.exception.ResourceNotFoundException.class);
+    }
+
+    @Test
+    void getBalances_payerAlsoInSplit_shouldNetCorrectly() {
+        Member bobMember = member(2L, "Bob");
+        when(groupService.findGroupOrThrow(1L)).thenReturn(group);
+        when(memberService.getMembers(1L)).thenReturn(List.of(
+                new com.expensesplitter.dto.MemberResponse(1L, "Alice"),
+                new com.expensesplitter.dto.MemberResponse(2L, "Bob")
+        ));
+        when(memberService.findMemberInGroupOrThrow(1L, 1L)).thenReturn(alice);
+        when(memberService.findMemberInGroupOrThrow(1L, 2L)).thenReturn(bobMember);
+
+        Expense expense = new Expense();
+        expense.setAmount(new BigDecimal("100.00"));
+        expense.setGroup(group);
+        expense.setPayer(alice);
+        ExpenseSplit aliceSplit = new ExpenseSplit();
+        aliceSplit.setExpense(expense);
+        aliceSplit.setMember(alice);
+        aliceSplit.setShareAmount(new BigDecimal("50.00"));
+        ExpenseSplit bobSplit = new ExpenseSplit();
+        bobSplit.setExpense(expense);
+        bobSplit.setMember(bobMember);
+        bobSplit.setShareAmount(new BigDecimal("50.00"));
+        expense.getSplits().add(aliceSplit);
+        expense.getSplits().add(bobSplit);
+
+        when(expenseRepository.findByGroupIdWithSplits(1L)).thenReturn(List.of(expense));
+
+        List<BalanceResponse> balances = balanceService.getBalances(1L);
+
+        assertThat(findBalance(balances, "Alice")).isEqualByComparingTo("50.00");
+        assertThat(findBalance(balances, "Bob")).isEqualByComparingTo("-50.00");
+    }
+
+    @Test
+    void getBalances_multipleExpenses_shouldAccumulate() {
+        when(groupService.findGroupOrThrow(1L)).thenReturn(group);
+        when(memberService.getMembers(1L)).thenReturn(List.of(
+                new com.expensesplitter.dto.MemberResponse(1L, "Alice"),
+                new com.expensesplitter.dto.MemberResponse(2L, "Bob")
+        ));
+        when(memberService.findMemberInGroupOrThrow(1L, 1L)).thenReturn(alice);
+        when(memberService.findMemberInGroupOrThrow(1L, 2L)).thenReturn(bob);
+        when(expenseRepository.findByGroupIdWithSplits(1L)).thenReturn(List.of(
+                expense(alice, bob, "20.00"),
+                expense(bob, alice, "30.00")
+        ));
+
+        List<BalanceResponse> balances = balanceService.getBalances(1L);
+
+        assertThat(findBalance(balances, "Alice")).isEqualByComparingTo("-10.00");
+        assertThat(findBalance(balances, "Bob")).isEqualByComparingTo("10.00");
     }
 
     private BigDecimal findBalance(List<BalanceResponse> balances, String name) {

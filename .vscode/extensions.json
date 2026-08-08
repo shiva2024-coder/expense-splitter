@@ -1,0 +1,14 @@
+{
+  "recommendations": [
+    "vscjava.vscode-java-pack",
+    "vmware.vscode-boot-dev-pack",
+    "vscjava.vscode-maven",
+    "vscjava.vscode-java-debug",
+    "vscjava.vscode-java-test",
+    "redhat.java"
+  ],
+  "unwantedRecommendations": [
+    "georgewfraser.vscode-javac",
+    "walkme.java-extension-pack"
+  ]
+}

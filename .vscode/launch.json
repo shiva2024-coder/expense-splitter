@@ -1,0 +1,27 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "ExpenseSplitterApplication",
+      "request": "launch",
+      "mainClass": "com.expensesplitter.ExpenseSplitterApplication",
+      "projectName": "expense-splitter",
+      "cwd": "${workspaceFolder}",
+      "console": "internalConsole",
+      "shortenCommandLine": "auto",
+      "preLaunchTask": "maven: clean compile"
+    },
+    {
+      "type": "java",
+      "name": "ExpenseSplitterApplication (Terminal)",
+      "request": "launch",
+      "mainClass": "com.expensesplitter.ExpenseSplitterApplication",
+      "projectName": "expense-splitter",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "shortenCommandLine": "auto",
+      "preLaunchTask": "maven: clean compile"
+    }
+  ]
+}

@@ -10,6 +10,12 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.PriorityQueue;
 
+/**
+ * Service for simplifying group debts into a minimum set of payments.
+ * <p>
+ * Uses a greedy max-matching algorithm on net balances to produce the fewest
+ * transactions needed to settle all outstanding debts within a group.
+ */
 @Service
 public class DebtSimplificationService {
 
@@ -18,13 +24,24 @@ public class DebtSimplificationService {
 
     private final BalanceService balanceService;
 
+    /**
+     * Creates the service with required dependencies.
+     *
+     * @param balanceService used to compute member net balances
+     */
     public DebtSimplificationService(BalanceService balanceService) {
         this.balanceService = balanceService;
     }
 
     /**
-     * Minimizes the number of transactions required to settle all balances
-     * using a greedy max-matching approach on net balances.
+     * Generates a simplified payment plan that settles all member balances.
+     * <p>
+     * Matches the largest creditor with the largest debtor repeatedly until all
+     * debts are cleared, minimizing the number of transactions.
+     *
+     * @param groupId identifier of the group whose settlements should be calculated
+     * @return list of payment instructions from debtor to creditor
+     * @throws ResourceNotFoundException if the group does not exist
      */
     public List<SettlementResponse> simplifyDebts(Long groupId) {
         List<BalanceResponse> balances = balanceService.getBalances(groupId);
@@ -73,16 +90,38 @@ public class DebtSimplificationService {
         return settlements;
     }
 
+    /**
+     * Returns {@code true} if the amount is within the rounding tolerance,
+     * treating near-zero values as zero.
+     *
+     * @param amount balance amount to check
+     * @return whether the amount is effectively zero
+     */
     private boolean isEffectivelyZero(BigDecimal amount) {
         return amount.abs().compareTo(TOLERANCE) < 0;
     }
 
+    /**
+     * Internal node used by the greedy settlement algorithm to track
+     * a member's outstanding credit or debt amount.
+     */
     private record BalanceNode(Long memberId, String memberName, BigDecimal amount) {
 
+        /**
+         * Creates a node from a balance response, storing the absolute amount.
+         *
+         * @param balance member balance used to populate the node
+         */
         BalanceNode(BalanceResponse balance) {
             this(balance.getMemberId(), balance.getMemberName(), balance.getNetBalance().abs());
         }
 
+        /**
+         * Returns a copy of this node with an updated amount.
+         *
+         * @param newAmount remaining credit or debt after a partial settlement
+         * @return new node with the given amount
+         */
         BalanceNode withAmount(BigDecimal newAmount) {
             return new BalanceNode(memberId, memberName, newAmount);
         }

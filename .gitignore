@@ -4,6 +4,6 @@ target/
 .classpath
 .project
 .settings/
-.vscode/
 *.log
+logs/
 .DS_Store

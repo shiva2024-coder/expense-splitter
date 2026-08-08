@@ -13,6 +13,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Service for calculating member net balances within a group.
+ * <p>
+ * Derives balances from all recorded expenses: each payer is credited the full
+ * expense amount, and each split participant is debited their share. A positive
+ * balance means the member is owed money; a negative balance means they owe others.
+ */
 @Service
 public class BalanceService {
 
@@ -20,6 +27,13 @@ public class BalanceService {
     private final GroupService groupService;
     private final MemberService memberService;
 
+    /**
+     * Creates the service with required dependencies.
+     *
+     * @param expenseRepository persistence layer for expenses
+     * @param groupService      used to validate group existence
+     * @param memberService     used to load group members
+     */
     public BalanceService(ExpenseRepository expenseRepository,
                           GroupService groupService,
                           MemberService memberService) {
@@ -29,7 +43,11 @@ public class BalanceService {
     }
 
     /**
-     * Positive balance means the member is owed money; negative means they owe others.
+     * Calculates the net balance for each member in the group.
+     *
+     * @param groupId identifier of the group whose balances should be calculated
+     * @return one balance entry per member with their net amount
+     * @throws ResourceNotFoundException if the group does not exist
      */
     @Transactional(readOnly = true)
     public List<BalanceResponse> getBalances(Long groupId) {

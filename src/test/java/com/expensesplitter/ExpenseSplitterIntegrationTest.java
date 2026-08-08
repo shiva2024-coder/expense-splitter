@@ -4,6 +4,8 @@ import com.expensesplitter.dto.BalanceResponse;
 import com.expensesplitter.dto.CreateExpenseRequest;
 import com.expensesplitter.dto.CreateGroupRequest;
 import com.expensesplitter.dto.CreateMemberRequest;
+import com.expensesplitter.dto.ExpenseResponse;
+import com.expensesplitter.dto.GroupResponse;
 import com.expensesplitter.dto.MemberResponse;
 import com.expensesplitter.dto.SettlementResponse;
 import com.expensesplitter.dto.SplitShareRequest;
@@ -22,6 +24,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -48,25 +51,13 @@ class ExpenseSplitterIntegrationTest {
         addCustomExpense(groupId, bob.getId(), charlie.getId(), "40.00", "Bob paid Charlie");
         addCustomExpense(groupId, charlie.getId(), alice.getId(), "10.00", "Charlie paid Alice");
 
-        MvcResult balanceResult = mockMvc.perform(get("/api/groups/{groupId}/balances", groupId))
-                .andExpect(status().isOk())
-                .andReturn();
-
-        List<BalanceResponse> balances = objectMapper.readValue(
-                balanceResult.getResponse().getContentAsString(),
-                objectMapper.getTypeFactory().constructCollectionType(List.class, BalanceResponse.class));
+        List<BalanceResponse> balances = getBalances(groupId);
 
         assertThat(findBalance(balances, "Alice")).isEqualByComparingTo("30.00");
         assertThat(findBalance(balances, "Bob")).isEqualByComparingTo("0.00");
         assertThat(findBalance(balances, "Charlie")).isEqualByComparingTo("-30.00");
 
-        MvcResult settlementResult = mockMvc.perform(get("/api/groups/{groupId}/settlements", groupId))
-                .andExpect(status().isOk())
-                .andReturn();
-
-        List<SettlementResponse> settlements = objectMapper.readValue(
-                settlementResult.getResponse().getContentAsString(),
-                objectMapper.getTypeFactory().constructCollectionType(List.class, SettlementResponse.class));
+        List<SettlementResponse> settlements = getSettlements(groupId);
 
         assertThat(settlements).hasSize(1);
         assertThat(settlements.get(0).getFromMemberName()).isEqualTo("Charlie");
@@ -93,15 +84,7 @@ class ExpenseSplitterIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.splits.length()").value(3));
 
-        mockMvc.perform(get("/api/groups/{groupId}/balances", groupId))
-                .andExpect(status().isOk());
-
-        MvcResult balanceResult = mockMvc.perform(get("/api/groups/{groupId}/balances", groupId))
-                .andReturn();
-
-        List<BalanceResponse> balances = objectMapper.readValue(
-                balanceResult.getResponse().getContentAsString(),
-                objectMapper.getTypeFactory().constructCollectionType(List.class, BalanceResponse.class));
+        List<BalanceResponse> balances = getBalances(groupId);
 
         assertThat(findBalance(balances, "Alice")).isEqualByComparingTo("80.00");
         assertThat(findBalance(balances, "Bob")).isEqualByComparingTo("-40.00");
@@ -123,6 +106,387 @@ class ExpenseSplitterIntegrationTest {
     void getGroup_whenNotFound_shouldReturn404() throws Exception {
         mockMvc.perform(get("/api/groups/{groupId}", 9999L))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void createGroup_withDescriptionNull_shouldSucceed() throws Exception {
+        CreateGroupRequest request = new CreateGroupRequest();
+        request.setName("No Description Group");
+
+        mockMvc.perform(post("/api/groups")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("No Description Group"));
+    }
+
+    @Test
+    void getAllGroups_shouldReturnCreatedGroups() throws Exception {
+        createGroup("Group A", null);
+        createGroup("Group B", null);
+
+        MvcResult result = mockMvc.perform(get("/api/groups"))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        List<GroupResponse> groups = objectMapper.readValue(
+                result.getResponse().getContentAsString(),
+                objectMapper.getTypeFactory().constructCollectionType(List.class, GroupResponse.class));
+
+        assertThat(groups).hasSizeGreaterThanOrEqualTo(2);
+    }
+
+    @Test
+    void getGroup_shouldReturnMemberAndExpenseCounts() throws Exception {
+        Long groupId = createGroup("Counts Group", null);
+        addMember(groupId, "Alice");
+
+        mockMvc.perform(get("/api/groups/{groupId}", groupId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.memberCount").value(1))
+                .andExpect(jsonPath("$.expenseCount").value(0));
+    }
+
+    @Test
+    void addMember_toNonExistentGroup_returns404() throws Exception {
+        CreateMemberRequest request = new CreateMemberRequest();
+        request.setName("Alice");
+
+        mockMvc.perform(post("/api/groups/{groupId}/members", 9999L)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void addMember_blankName_returns400() throws Exception {
+        Long groupId = createGroup("Members", null);
+        CreateMemberRequest request = new CreateMemberRequest();
+        request.setName("");
+
+        mockMvc.perform(post("/api/groups/{groupId}/members", groupId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void getMembers_forValidGroup_returnsAllMembers() throws Exception {
+        Long groupId = createGroup("Team", null);
+        addMember(groupId, "Alice");
+        addMember(groupId, "Bob");
+        addMember(groupId, "Charlie");
+
+        MvcResult result = mockMvc.perform(get("/api/groups/{groupId}/members", groupId))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        List<MemberResponse> members = objectMapper.readValue(
+                result.getResponse().getContentAsString(),
+                objectMapper.getTypeFactory().constructCollectionType(List.class, MemberResponse.class));
+
+        assertThat(members).hasSize(3);
+    }
+
+    @Test
+    void getMembers_forNonExistentGroup_returns404() throws Exception {
+        mockMvc.perform(get("/api/groups/{groupId}/members", 9999L))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void createExpense_EQUAL_SELECTED_subset() throws Exception {
+        Long groupId = createGroup("Dinner", null);
+        MemberResponse alice = addMember(groupId, "Alice");
+        MemberResponse bob = addMember(groupId, "Bob");
+        addMember(groupId, "Charlie");
+
+        CreateExpenseRequest request = new CreateExpenseRequest();
+        request.setDescription("Selected split");
+        request.setAmount(new BigDecimal("100.00"));
+        request.setPayerId(alice.getId());
+        request.setSplitType(SplitType.EQUAL_SELECTED);
+
+        SplitShareRequest share1 = new SplitShareRequest();
+        share1.setMemberId(alice.getId());
+        SplitShareRequest share2 = new SplitShareRequest();
+        share2.setMemberId(bob.getId());
+        request.setSplits(List.of(share1, share2));
+
+        mockMvc.perform(post("/api/groups/{groupId}/expenses", groupId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.splits.length()").value(2));
+    }
+
+    @Test
+    void createExpense_CUSTOM_valid() throws Exception {
+        Long groupId = createGroup("Custom", null);
+        MemberResponse alice = addMember(groupId, "Alice");
+        MemberResponse bob = addMember(groupId, "Bob");
+
+        CreateExpenseRequest request = new CreateExpenseRequest();
+        request.setDescription("Custom split");
+        request.setAmount(new BigDecimal("75.00"));
+        request.setPayerId(alice.getId());
+        request.setSplitType(SplitType.CUSTOM);
+
+        SplitShareRequest share1 = new SplitShareRequest();
+        share1.setMemberId(alice.getId());
+        share1.setShareAmount(new BigDecimal("25.00"));
+        SplitShareRequest share2 = new SplitShareRequest();
+        share2.setMemberId(bob.getId());
+        share2.setShareAmount(new BigDecimal("50.00"));
+        request.setSplits(List.of(share1, share2));
+
+        mockMvc.perform(post("/api/groups/{groupId}/expenses", groupId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.splits.length()").value(2));
+    }
+
+    @Test
+    void createExpense_CUSTOM_sumMismatch_returns400() throws Exception {
+        Long groupId = createGroup("Mismatch", null);
+        MemberResponse alice = addMember(groupId, "Alice");
+        MemberResponse bob = addMember(groupId, "Bob");
+
+        CreateExpenseRequest request = new CreateExpenseRequest();
+        request.setDescription("Bad sum");
+        request.setAmount(new BigDecimal("100.00"));
+        request.setPayerId(alice.getId());
+        request.setSplitType(SplitType.CUSTOM);
+
+        SplitShareRequest share1 = new SplitShareRequest();
+        share1.setMemberId(alice.getId());
+        share1.setShareAmount(new BigDecimal("40.00"));
+        SplitShareRequest share2 = new SplitShareRequest();
+        share2.setMemberId(bob.getId());
+        share2.setShareAmount(new BigDecimal("40.00"));
+        request.setSplits(List.of(share1, share2));
+
+        mockMvc.perform(post("/api/groups/{groupId}/expenses", groupId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void createExpense_onEmptyGroup_returns404() throws Exception {
+        Long groupId = createGroup("Empty", null);
+
+        CreateExpenseRequest request = new CreateExpenseRequest();
+        request.setDescription("No members");
+        request.setAmount(new BigDecimal("10.00"));
+        request.setPayerId(1L);
+        request.setSplitType(SplitType.EQUAL_ALL);
+
+        mockMvc.perform(post("/api/groups/{groupId}/expenses", groupId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void createExpense_payerNotInGroup_returns404() throws Exception {
+        Long groupId = createGroup("Payer test", null);
+        addMember(groupId, "Alice");
+
+        CreateExpenseRequest request = new CreateExpenseRequest();
+        request.setDescription("Bad payer");
+        request.setAmount(new BigDecimal("10.00"));
+        request.setPayerId(9999L);
+        request.setSplitType(SplitType.EQUAL_ALL);
+
+        mockMvc.perform(post("/api/groups/{groupId}/expenses", groupId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void createExpense_EQUAL_SELECTED_duplicateMember_returns400() throws Exception {
+        Long groupId = createGroup("Duplicate", null);
+        MemberResponse alice = addMember(groupId, "Alice");
+
+        CreateExpenseRequest request = new CreateExpenseRequest();
+        request.setDescription("Duplicate");
+        request.setAmount(new BigDecimal("10.00"));
+        request.setPayerId(alice.getId());
+        request.setSplitType(SplitType.EQUAL_SELECTED);
+
+        SplitShareRequest share = new SplitShareRequest();
+        share.setMemberId(alice.getId());
+        request.setSplits(List.of(share, share));
+
+        mockMvc.perform(post("/api/groups/{groupId}/expenses", groupId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void getExpenses_returnsAllForGroup() throws Exception {
+        Long groupId = createGroup("Expenses", null);
+        MemberResponse alice = addMember(groupId, "Alice");
+        MemberResponse bob = addMember(groupId, "Bob");
+
+        addCustomExpense(groupId, alice.getId(), bob.getId(), "10.00", "One");
+        addCustomExpense(groupId, bob.getId(), alice.getId(), "20.00", "Two");
+
+        MvcResult result = mockMvc.perform(get("/api/groups/{groupId}/expenses", groupId))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        List<ExpenseResponse> expenses = objectMapper.readValue(
+                result.getResponse().getContentAsString(),
+                objectMapper.getTypeFactory().constructCollectionType(List.class, ExpenseResponse.class));
+
+        assertThat(expenses).hasSize(2);
+    }
+
+    @Test
+    void getExpense_byId_returnsDetails() throws Exception {
+        Long groupId = createGroup("Single expense", null);
+        MemberResponse alice = addMember(groupId, "Alice");
+        MemberResponse bob = addMember(groupId, "Bob");
+
+        CreateExpenseRequest request = new CreateExpenseRequest();
+        request.setDescription("Detail test");
+        request.setAmount(new BigDecimal("50.00"));
+        request.setPayerId(alice.getId());
+        request.setSplitType(SplitType.CUSTOM);
+        SplitShareRequest split = new SplitShareRequest();
+        split.setMemberId(bob.getId());
+        split.setShareAmount(new BigDecimal("50.00"));
+        request.setSplits(List.of(split));
+
+        MvcResult createResult = mockMvc.perform(post("/api/groups/{groupId}/expenses", groupId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        ExpenseResponse created = objectMapper.readValue(
+                createResult.getResponse().getContentAsString(), ExpenseResponse.class);
+
+        mockMvc.perform(get("/api/groups/{groupId}/expenses/{expenseId}", groupId, created.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.description").value("Detail test"))
+                .andExpect(jsonPath("$.splits.length()").value(1));
+    }
+
+    @Test
+    void getExpense_wrongGroup_returns404() throws Exception {
+        Long groupA = createGroup("A", null);
+        Long groupB = createGroup("B", null);
+        MemberResponse alice = addMember(groupA, "Alice");
+        MemberResponse bob = addMember(groupA, "Bob");
+
+        addCustomExpense(groupA, alice.getId(), bob.getId(), "10.00", "Expense");
+
+        MvcResult result = mockMvc.perform(get("/api/groups/{groupId}/expenses", groupA))
+                .andReturn();
+        List<ExpenseResponse> expenses = objectMapper.readValue(
+                result.getResponse().getContentAsString(),
+                objectMapper.getTypeFactory().constructCollectionType(List.class, ExpenseResponse.class));
+
+        mockMvc.perform(get("/api/groups/{groupId}/expenses/{expenseId}", groupB, expenses.get(0).getId()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void createExpense_unevenEqualSplit_remainderToFirst() throws Exception {
+        Long groupId = createGroup("Uneven", null);
+        MemberResponse alice = addMember(groupId, "Alice");
+        addMember(groupId, "Bob");
+        addMember(groupId, "Charlie");
+
+        CreateExpenseRequest request = new CreateExpenseRequest();
+        request.setDescription("Uneven");
+        request.setAmount(new BigDecimal("100.00"));
+        request.setPayerId(alice.getId());
+        request.setSplitType(SplitType.EQUAL_ALL);
+
+        MvcResult result = mockMvc.perform(post("/api/groups/{groupId}/expenses", groupId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        ExpenseResponse expense = objectMapper.readValue(
+                result.getResponse().getContentAsString(), ExpenseResponse.class);
+
+        assertThat(expense.getSplits().get(0).getShareAmount()).isEqualByComparingTo("33.34");
+    }
+
+    @Test
+    void balances_emptyGroup_allZero() throws Exception {
+        Long groupId = createGroup("Zero balances", null);
+        addMember(groupId, "Alice");
+        addMember(groupId, "Bob");
+
+        List<BalanceResponse> balances = getBalances(groupId);
+
+        assertThat(findBalance(balances, "Alice")).isEqualByComparingTo("0.00");
+        assertThat(findBalance(balances, "Bob")).isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void balances_nonExistentGroup_returns404() throws Exception {
+        mockMvc.perform(get("/api/groups/{groupId}/balances", 9999L))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void settlements_nonExistentGroup_returns404() throws Exception {
+        mockMvc.perform(get("/api/groups/{groupId}/settlements", 9999L))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void settlements_allSettled_returnsEmpty() throws Exception {
+        Long groupId = createGroup("Settled", null);
+        MemberResponse alice = addMember(groupId, "Alice");
+        MemberResponse bob = addMember(groupId, "Bob");
+
+        addCustomExpense(groupId, alice.getId(), bob.getId(), "50.00", "Alice pays");
+        addCustomExpense(groupId, bob.getId(), alice.getId(), "50.00", "Bob pays");
+
+        List<SettlementResponse> settlements = getSettlements(groupId);
+
+        assertThat(settlements).isEmpty();
+    }
+
+    @Test
+    void memberFromGroupA_cannotBePayerInGroupB() throws Exception {
+        Long groupA = createGroup("A", null);
+        Long groupB = createGroup("B", null);
+        MemberResponse alice = addMember(groupA, "Alice");
+        addMember(groupB, "Bob");
+
+        CreateExpenseRequest request = new CreateExpenseRequest();
+        request.setDescription("Cross group");
+        request.setAmount(new BigDecimal("10.00"));
+        request.setPayerId(alice.getId());
+        request.setSplitType(SplitType.EQUAL_ALL);
+
+        mockMvc.perform(post("/api/groups/{groupId}/expenses", groupB)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void errorResponse_hasStandardShape() throws Exception {
+        mockMvc.perform(get("/api/groups/{groupId}", 9999L))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.error").value("Not Found"))
+                .andExpect(jsonPath("$.message", containsString("Group not found")))
+                .andExpect(jsonPath("$.path").value("/api/groups/9999"));
     }
 
     private Long createGroup(String name, String description) throws Exception {
@@ -170,6 +534,26 @@ class ExpenseSplitterIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isCreated());
+    }
+
+    private List<BalanceResponse> getBalances(Long groupId) throws Exception {
+        MvcResult balanceResult = mockMvc.perform(get("/api/groups/{groupId}/balances", groupId))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        return objectMapper.readValue(
+                balanceResult.getResponse().getContentAsString(),
+                objectMapper.getTypeFactory().constructCollectionType(List.class, BalanceResponse.class));
+    }
+
+    private List<SettlementResponse> getSettlements(Long groupId) throws Exception {
+        MvcResult settlementResult = mockMvc.perform(get("/api/groups/{groupId}/settlements", groupId))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        return objectMapper.readValue(
+                settlementResult.getResponse().getContentAsString(),
+                objectMapper.getTypeFactory().constructCollectionType(List.class, SettlementResponse.class));
     }
 
     private BigDecimal findBalance(List<BalanceResponse> balances, String memberName) {

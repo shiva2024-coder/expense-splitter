@@ -17,7 +17,7 @@ A REST API for tracking group expenses during trips and simplifying debts so the
 - Java 17
 - Spring Boot 3.2
 - Spring Data JPA
-- H2 (in-memory database)
+- MySQL 8
 - SpringDoc OpenAPI (Swagger UI)
 - JUnit 5 + MockMvc
 - Docker
@@ -31,7 +31,9 @@ src/main/java/com/expensesplitter/
 ├── repository/     # Data access
 ├── model/          # JPA entities
 ├── dto/            # Request/response objects
-├── mapper/         # Entity ↔ DTO mapping
+├── transformer/    # Entity ↔ DTO mapping
+├── config/         # OpenAPI and application configuration
+├── logging/        # Method invocation logging aspect
 └── exception/      # Global error handling
 ```
 
@@ -39,6 +41,31 @@ src/main/java/com/expensesplitter/
 
 - Java 17+
 - Maven 3.9+ (or Docker)
+- MySQL 8.0+ (for local development without Docker)
+
+## Database Configuration
+
+The application uses **MySQL Server** with Spring Data JPA and Hibernate. Schema tables are created automatically via `spring.jpa.hibernate.ddl-auto=update`.
+
+Update `src/main/resources/application.properties` with your MySQL credentials:
+
+```properties
+spring.datasource.url=jdbc:mysql://localhost:3306/expense_splitter?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=UTC
+spring.datasource.username=root
+spring.datasource.password=YOUR_PASSWORD
+spring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver
+
+spring.jpa.hibernate.ddl-auto=update
+spring.jpa.show-sql=true
+spring.jpa.properties.hibernate.format_sql=true
+spring.jpa.database-platform=org.hibernate.dialect.MySQLDialect
+```
+
+Ensure MySQL is running before starting the application:
+
+```sql
+CREATE DATABASE IF NOT EXISTS expense_splitter;
+```
 
 ## Run Locally
 
@@ -47,16 +74,29 @@ cd expense-splitter
 mvn spring-boot:run
 ```
 
-The API starts at `http://localhost:8080`.
+The API starts at `http://localhost:8081`.
 
 ## Run with Docker
+
+Docker Compose starts both MySQL and the application:
 
 ```bash
 cd expense-splitter
 docker compose up --build
 ```
 
+- MySQL is available on port `3306`
+- The API is available on port `8081` (`http://localhost:8081`)
+
+Optional: override the MySQL root password used by both services:
+
+```bash
+MYSQL_ROOT_PASSWORD=your_password docker compose up --build
+```
+
 ## Run Tests
+
+Integration tests use a separate MySQL database (`expense_splitter_test`). Ensure MySQL is running and update the password in `src/test/resources/application.properties` before running:
 
 ```bash
 mvn test
@@ -66,8 +106,8 @@ mvn test
 
 Once the app is running, open:
 
-- Swagger UI: [http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html)
-- OpenAPI JSON: [http://localhost:8080/api-docs](http://localhost:8080/api-docs)
+- Swagger UI: [http://localhost:8081/swagger-ui.html](http://localhost:8081/swagger-ui.html) (may redirect to `/swagger-ui/index.html`)
+- OpenAPI JSON: [http://localhost:8081/api-docs](http://localhost:8081/api-docs)
 
 ## API Endpoints
 
@@ -97,7 +137,7 @@ Instead of three transactions, this simplifies to **Charlie pays Alice $30**.
 ### 1. Create a group
 
 ```bash
-curl -X POST http://localhost:8080/api/groups \
+curl -X POST http://localhost:8081/api/groups \
   -H "Content-Type: application/json" \
   -d '{"name":"Bangkok Trip","description":"Friends vacation"}'
 ```
@@ -105,15 +145,15 @@ curl -X POST http://localhost:8080/api/groups \
 ### 2. Add members
 
 ```bash
-curl -X POST http://localhost:8080/api/groups/1/members \
+curl -X POST http://localhost:8081/api/groups/1/members \
   -H "Content-Type: application/json" \
   -d '{"name":"Alice"}'
 
-curl -X POST http://localhost:8080/api/groups/1/members \
+curl -X POST http://localhost:8081/api/groups/1/members \
   -H "Content-Type: application/json" \
   -d '{"name":"Bob"}'
 
-curl -X POST http://localhost:8080/api/groups/1/members \
+curl -X POST http://localhost:8081/api/groups/1/members \
   -H "Content-Type: application/json" \
   -d '{"name":"Charlie"}'
 ```
@@ -123,7 +163,7 @@ curl -X POST http://localhost:8080/api/groups/1/members \
 Alice paid Bob $40:
 
 ```bash
-curl -X POST http://localhost:8080/api/groups/1/expenses \
+curl -X POST http://localhost:8081/api/groups/1/expenses \
   -H "Content-Type: application/json" \
   -d '{
     "description": "Alice paid Bob",
@@ -137,7 +177,7 @@ curl -X POST http://localhost:8080/api/groups/1/expenses \
 Bob paid Charlie $40:
 
 ```bash
-curl -X POST http://localhost:8080/api/groups/1/expenses \
+curl -X POST http://localhost:8081/api/groups/1/expenses \
   -H "Content-Type: application/json" \
   -d '{
     "description": "Bob paid Charlie",
@@ -151,7 +191,7 @@ curl -X POST http://localhost:8080/api/groups/1/expenses \
 Charlie paid Alice $10:
 
 ```bash
-curl -X POST http://localhost:8080/api/groups/1/expenses \
+curl -X POST http://localhost:8081/api/groups/1/expenses \
   -H "Content-Type: application/json" \
   -d '{
     "description": "Charlie paid Alice",
@@ -165,7 +205,7 @@ curl -X POST http://localhost:8080/api/groups/1/expenses \
 ### 4. View balances
 
 ```bash
-curl http://localhost:8080/api/groups/1/balances
+curl http://localhost:8081/api/groups/1/balances
 ```
 
 Expected:
@@ -177,7 +217,7 @@ Expected:
 ### 5. Get simplified settlements
 
 ```bash
-curl http://localhost:8080/api/groups/1/settlements
+curl http://localhost:8081/api/groups/1/settlements
 ```
 
 Expected:
@@ -199,7 +239,7 @@ Expected:
 Alice pays $120 for museum tickets split equally among 3 friends:
 
 ```bash
-curl -X POST http://localhost:8080/api/groups/1/expenses \
+curl -X POST http://localhost:8081/api/groups/1/expenses \
   -H "Content-Type: application/json" \
   -d '{
     "description": "Museum tickets",

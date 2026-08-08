@@ -1,0 +1,50 @@
+{
+  "java.jdt.ls.java.home": "C:\\Program Files\\Microsoft\\jdk-17.0.18.8-hotspot",
+  "java.configuration.runtimes": [
+    {
+      "name": "JavaSE-17",
+      "path": "C:\\Program Files\\Microsoft\\jdk-17.0.18.8-hotspot",
+      "default": true
+    }
+  ],
+  "java.configuration.updateBuildConfiguration": "automatic",
+  "java.import.maven.enabled": true,
+  "java.maven.downloadSources": true,
+  "java.eclipse.downloadSources": true,
+  "java.project.importOnFirstTimeStartup": "automatic",
+  "java.compile.nullAnalysis.mode": "automatic",
+  "java.saveActions.organizeImports": true,
+  "java.completion.importOrder": [
+    "java",
+    "javax",
+    "jakarta",
+    "org",
+    "com"
+  ],
+  "java.test.config": {
+    "workingDirectory": "${workspaceFolder}"
+  },
+  "java.debug.settings.hotCodeReplace": "auto",
+  "java.debug.settings.onBuildFailureProceed": true,
+  "java.debug.settings.console": "integratedTerminal",
+  "maven.executable.path": "C:\\Users\\Pranav\\Downloads\\apache-maven-3.9.15-bin\\apache-maven-3.9.15\\bin\\mvn.cmd",
+  "maven.executable.preferMavenWrapper": false,
+  "maven.view": "hierarchical",
+  "java.server.launchMode": "Standard",
+  "files.exclude": {
+    "**/.classpath": true,
+    "**/.project": true,
+    "**/.settings": true,
+    "**/.factorypath": true
+  },
+  "[java]": {
+    "editor.defaultFormatter": "redhat.java",
+    "editor.formatOnSave": true,
+    "editor.codeActionsOnSave": {
+      "source.organizeImports": "explicit"
+    },
+    "editor.tabSize": 4,
+    "editor.insertSpaces": true,
+    "editor.gotoLocation.multipleDefinitions": "goto"
+  }
+}
