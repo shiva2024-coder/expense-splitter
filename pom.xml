@@ -13,7 +13,7 @@
 
     <groupId>com.expensesplitter</groupId>
     <artifactId>expense-splitter</artifactId>
-    <version>1.0.0</version>
+    <version>1.1.0</version>
     <name>expense-splitter</name>
     <description>Group expense tracking and debt simplification API</description>
 

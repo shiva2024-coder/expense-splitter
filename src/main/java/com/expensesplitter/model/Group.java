@@ -13,6 +13,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.expensesplitter.currency.CurrencySupport;
+
 @Entity
 @Table(name = "expense_groups")
 public class Group {
@@ -26,6 +28,9 @@ public class Group {
 
     @Column(length = 500)
     private String description;
+
+    @Column(nullable = false, length = 3)
+    private String defaultCurrency = CurrencySupport.DEFAULT_CURRENCY;
 
     @Column(nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
@@ -58,6 +63,14 @@ public class Group {
 
     public void setDescription(String description) {
         this.description = description;
+    }
+
+    public String getDefaultCurrency() {
+        return defaultCurrency;
+    }
+
+    public void setDefaultCurrency(String defaultCurrency) {
+        this.defaultCurrency = defaultCurrency;
     }
 
     public Instant getCreatedAt() {

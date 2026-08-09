@@ -12,6 +12,7 @@ public class ExpenseResponse {
     private Long id;
     private String description;
     private BigDecimal amount;
+    private String currency;
     private SplitType splitType;
     private MemberResponse payer;
     private Instant createdAt;
@@ -39,6 +40,14 @@ public class ExpenseResponse {
 
     public void setAmount(BigDecimal amount) {
         this.amount = amount;
+    }
+
+    public String getCurrency() {
+        return currency;
+    }
+
+    public void setCurrency(String currency) {
+        this.currency = currency;
     }
 
     public SplitType getSplitType() {

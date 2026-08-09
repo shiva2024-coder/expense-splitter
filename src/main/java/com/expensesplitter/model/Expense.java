@@ -19,6 +19,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.expensesplitter.currency.CurrencySupport;
+
 @Entity
 @Table(name = "expenses")
 public class Expense {
@@ -32,6 +34,9 @@ public class Expense {
 
     @Column(nullable = false, precision = 19, scale = 2)
     private BigDecimal amount;
+
+    @Column(nullable = false, length = 3)
+    private String currency = CurrencySupport.DEFAULT_CURRENCY;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -73,6 +78,14 @@ public class Expense {
 
     public void setAmount(BigDecimal amount) {
         this.amount = amount;
+    }
+
+    public String getCurrency() {
+        return currency;
+    }
+
+    public void setCurrency(String currency) {
+        this.currency = currency;
     }
 
     public SplitType getSplitType() {

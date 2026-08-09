@@ -32,6 +32,7 @@ class EntityTransformerTest {
         group.setId(1L);
         group.setName("Trip");
         group.setDescription("Vacation");
+        group.setDefaultCurrency("THB");
         group.setCreatedAt(Instant.parse("2024-01-01T00:00:00Z"));
 
         Member member = new Member();
@@ -47,6 +48,7 @@ class EntityTransformerTest {
         assertThat(response.getId()).isEqualTo(1L);
         assertThat(response.getName()).isEqualTo("Trip");
         assertThat(response.getDescription()).isEqualTo("Vacation");
+        assertThat(response.getDefaultCurrency()).isEqualTo("THB");
         assertThat(response.getCreatedAt()).isEqualTo(Instant.parse("2024-01-01T00:00:00Z"));
         assertThat(response.getMemberCount()).isEqualTo(1);
         assertThat(response.getExpenseCount()).isEqualTo(1);
@@ -83,6 +85,7 @@ class EntityTransformerTest {
         expense.setId(10L);
         expense.setDescription("Dinner");
         expense.setAmount(new BigDecimal("100.00"));
+        expense.setCurrency("THB");
         expense.setSplitType(SplitType.CUSTOM);
         expense.setGroup(group);
         expense.setPayer(payer);
@@ -99,6 +102,7 @@ class EntityTransformerTest {
         assertThat(response.getId()).isEqualTo(10L);
         assertThat(response.getDescription()).isEqualTo("Dinner");
         assertThat(response.getAmount()).isEqualByComparingTo("100.00");
+        assertThat(response.getCurrency()).isEqualTo("THB");
         assertThat(response.getSplitType()).isEqualTo(SplitType.CUSTOM);
         assertThat(response.getPayer().getName()).isEqualTo("Alice");
         assertThat(response.getCreatedAt()).isEqualTo(Instant.parse("2024-06-01T12:00:00Z"));

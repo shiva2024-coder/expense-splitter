@@ -27,6 +27,10 @@ public class CreateExpenseRequest {
     @NotNull
     private SplitType splitType;
 
+    @NotBlank
+    @Size(min = 3, max = 3)
+    private String currency;
+
     @Valid
     private List<SplitShareRequest> splits = new ArrayList<>();
 
@@ -60,6 +64,14 @@ public class CreateExpenseRequest {
 
     public void setSplitType(SplitType splitType) {
         this.splitType = splitType;
+    }
+
+    public String getCurrency() {
+        return currency;
+    }
+
+    public void setCurrency(String currency) {
+        this.currency = currency;
     }
 
     public List<SplitShareRequest> getSplits() {

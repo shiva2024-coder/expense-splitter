@@ -1,5 +1,6 @@
 package com.expensesplitter;
 
+import com.expensesplitter.currency.TestExchangeRateConfig;
 import com.expensesplitter.dto.BalanceResponse;
 import com.expensesplitter.dto.CreateExpenseRequest;
 import com.expensesplitter.dto.CreateGroupRequest;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -32,6 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@Import(TestExchangeRateConfig.class)
 class ExpenseSplitterIntegrationTest {
 
     @Autowired
@@ -77,6 +80,7 @@ class ExpenseSplitterIntegrationTest {
         request.setAmount(new BigDecimal("120.00"));
         request.setPayerId(alice.getId());
         request.setSplitType(SplitType.EQUAL_ALL);
+        request.setCurrency("INR");
 
         mockMvc.perform(post("/api/groups/{groupId}/expenses", groupId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -206,6 +210,7 @@ class ExpenseSplitterIntegrationTest {
         request.setAmount(new BigDecimal("100.00"));
         request.setPayerId(alice.getId());
         request.setSplitType(SplitType.EQUAL_SELECTED);
+        request.setCurrency("INR");
 
         SplitShareRequest share1 = new SplitShareRequest();
         share1.setMemberId(alice.getId());
@@ -231,6 +236,7 @@ class ExpenseSplitterIntegrationTest {
         request.setAmount(new BigDecimal("75.00"));
         request.setPayerId(alice.getId());
         request.setSplitType(SplitType.CUSTOM);
+        request.setCurrency("INR");
 
         SplitShareRequest share1 = new SplitShareRequest();
         share1.setMemberId(alice.getId());
@@ -258,6 +264,7 @@ class ExpenseSplitterIntegrationTest {
         request.setAmount(new BigDecimal("100.00"));
         request.setPayerId(alice.getId());
         request.setSplitType(SplitType.CUSTOM);
+        request.setCurrency("INR");
 
         SplitShareRequest share1 = new SplitShareRequest();
         share1.setMemberId(alice.getId());
@@ -282,6 +289,7 @@ class ExpenseSplitterIntegrationTest {
         request.setAmount(new BigDecimal("10.00"));
         request.setPayerId(1L);
         request.setSplitType(SplitType.EQUAL_ALL);
+        request.setCurrency("INR");
 
         mockMvc.perform(post("/api/groups/{groupId}/expenses", groupId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -299,6 +307,7 @@ class ExpenseSplitterIntegrationTest {
         request.setAmount(new BigDecimal("10.00"));
         request.setPayerId(9999L);
         request.setSplitType(SplitType.EQUAL_ALL);
+        request.setCurrency("INR");
 
         mockMvc.perform(post("/api/groups/{groupId}/expenses", groupId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -316,6 +325,7 @@ class ExpenseSplitterIntegrationTest {
         request.setAmount(new BigDecimal("10.00"));
         request.setPayerId(alice.getId());
         request.setSplitType(SplitType.EQUAL_SELECTED);
+        request.setCurrency("INR");
 
         SplitShareRequest share = new SplitShareRequest();
         share.setMemberId(alice.getId());
@@ -358,6 +368,7 @@ class ExpenseSplitterIntegrationTest {
         request.setAmount(new BigDecimal("50.00"));
         request.setPayerId(alice.getId());
         request.setSplitType(SplitType.CUSTOM);
+        request.setCurrency("INR");
         SplitShareRequest split = new SplitShareRequest();
         split.setMemberId(bob.getId());
         split.setShareAmount(new BigDecimal("50.00"));
@@ -409,6 +420,7 @@ class ExpenseSplitterIntegrationTest {
         request.setAmount(new BigDecimal("100.00"));
         request.setPayerId(alice.getId());
         request.setSplitType(SplitType.EQUAL_ALL);
+        request.setCurrency("INR");
 
         MvcResult result = mockMvc.perform(post("/api/groups/{groupId}/expenses", groupId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -472,6 +484,7 @@ class ExpenseSplitterIntegrationTest {
         request.setAmount(new BigDecimal("10.00"));
         request.setPayerId(alice.getId());
         request.setSplitType(SplitType.EQUAL_ALL);
+        request.setCurrency("INR");
 
         mockMvc.perform(post("/api/groups/{groupId}/expenses", groupB)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -487,6 +500,184 @@ class ExpenseSplitterIntegrationTest {
                 .andExpect(jsonPath("$.error").value("Not Found"))
                 .andExpect(jsonPath("$.message", containsString("Group not found")))
                 .andExpect(jsonPath("$.path").value("/api/groups/9999"));
+    }
+
+    @Test
+    void multiCurrencyExpenses_shouldSettleInRequestedCurrency() throws Exception {
+        CreateGroupRequest groupRequest = new CreateGroupRequest();
+        groupRequest.setName("Asia Trip");
+
+        MvcResult groupResult = mockMvc.perform(post("/api/groups")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(groupRequest)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        Long groupId = objectMapper.readTree(groupResult.getResponse().getContentAsString()).get("id").asLong();
+
+        MemberResponse alice = addMember(groupId, "Alice");
+        MemberResponse bob = addMember(groupId, "Bob");
+
+        addCustomExpenseInCurrency(groupId, alice.getId(), bob.getId(), "100.00", "USD", "Alice paid Bob in USD");
+        addCustomExpenseInCurrency(groupId, bob.getId(), alice.getId(), "3000.00", "THB", "Bob paid Alice in THB");
+
+        MvcResult balanceResult = mockMvc.perform(get("/api/groups/{groupId}/balances", groupId)
+                        .param("currency", "INR"))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        List<BalanceResponse> balances = objectMapper.readValue(
+                balanceResult.getResponse().getContentAsString(),
+                objectMapper.getTypeFactory().constructCollectionType(List.class, BalanceResponse.class));
+
+        assertThat(balances.get(0).getCurrency()).isEqualTo("INR");
+        assertThat(balances.get(0).getBalancesByCurrency()).isNotEmpty();
+
+        MvcResult settlementResult = mockMvc.perform(get("/api/groups/{groupId}/settlements", groupId)
+                        .param("currency", "THB"))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        List<SettlementResponse> settlements = objectMapper.readValue(
+                settlementResult.getResponse().getContentAsString(),
+                objectMapper.getTypeFactory().constructCollectionType(List.class, SettlementResponse.class));
+
+        assertThat(settlements).isNotEmpty();
+        assertThat(settlements.get(0).getCurrency()).isEqualTo("THB");
+    }
+
+    @Test
+    void createGroup_withoutDefaultCurrency_shouldDefaultToInr() throws Exception {
+        CreateGroupRequest request = new CreateGroupRequest();
+        request.setName("Default Currency Group");
+
+        mockMvc.perform(post("/api/groups")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.defaultCurrency").value("INR"));
+    }
+
+    @Test
+    void createGroup_withDefaultCurrency_shouldNormalizeCode() throws Exception {
+        CreateGroupRequest request = new CreateGroupRequest();
+        request.setName("Thailand Trip");
+        request.setDefaultCurrency("thb");
+
+        mockMvc.perform(post("/api/groups")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.defaultCurrency").value("THB"));
+    }
+
+    @Test
+    void createExpense_missingCurrency_returns400() throws Exception {
+        Long groupId = createGroup("Currency Validation", null);
+        MemberResponse alice = addMember(groupId, "Alice");
+        addMember(groupId, "Bob");
+
+        CreateExpenseRequest request = new CreateExpenseRequest();
+        request.setDescription("No currency");
+        request.setAmount(new BigDecimal("10.00"));
+        request.setPayerId(alice.getId());
+        request.setSplitType(SplitType.EQUAL_ALL);
+
+        mockMvc.perform(post("/api/groups/{groupId}/expenses", groupId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void createExpense_invalidCurrency_returns400() throws Exception {
+        Long groupId = createGroup("Invalid Currency", null);
+        MemberResponse alice = addMember(groupId, "Alice");
+        addMember(groupId, "Bob");
+
+        CreateExpenseRequest request = new CreateExpenseRequest();
+        request.setDescription("Bad currency");
+        request.setAmount(new BigDecimal("10.00"));
+        request.setPayerId(alice.getId());
+        request.setSplitType(SplitType.EQUAL_ALL);
+        request.setCurrency("ZZZ");
+
+        mockMvc.perform(post("/api/groups/{groupId}/expenses", groupId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("Invalid currency code")));
+    }
+
+    @Test
+    void createExpense_lowercaseCurrency_shouldBeNormalized() throws Exception {
+        Long groupId = createGroup("Lowercase Currency", null);
+        MemberResponse alice = addMember(groupId, "Alice");
+        addMember(groupId, "Bob");
+
+        CreateExpenseRequest request = new CreateExpenseRequest();
+        request.setDescription("Lowercase");
+        request.setAmount(new BigDecimal("60.00"));
+        request.setPayerId(alice.getId());
+        request.setSplitType(SplitType.EQUAL_ALL);
+        request.setCurrency("inr");
+
+        mockMvc.perform(post("/api/groups/{groupId}/expenses", groupId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.currency").value("INR"));
+    }
+
+    @Test
+    void getBalances_invalidCurrency_returns400() throws Exception {
+        Long groupId = createGroup("Bad Balance Currency", null);
+        addMember(groupId, "Alice");
+
+        mockMvc.perform(get("/api/groups/{groupId}/balances", groupId)
+                        .param("currency", "ZZZ"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("Invalid currency code")));
+    }
+
+    @Test
+    void getSettlements_withCurrencyParam_shouldReturnCurrencyInResponse() throws Exception {
+        Long groupId = createGroup("Settlement Currency", null);
+        MemberResponse alice = addMember(groupId, "Alice");
+        MemberResponse bob = addMember(groupId, "Bob");
+
+        addCustomExpense(groupId, alice.getId(), bob.getId(), "100.00", "Alice pays");
+
+        mockMvc.perform(get("/api/groups/{groupId}/settlements", groupId)
+                        .param("currency", "INR"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].currency").value("INR"))
+                .andExpect(jsonPath("$[0].fromMemberName").value("Bob"));
+    }
+
+    @Test
+    void getBalances_shouldIncludeBalancesByCurrency() throws Exception {
+        Long groupId = createGroup("Native Balances", null);
+        MemberResponse alice = addMember(groupId, "Alice");
+        MemberResponse bob = addMember(groupId, "Bob");
+
+        addCustomExpenseInCurrency(groupId, alice.getId(), bob.getId(), "100.00", "USD", "USD expense");
+
+        MvcResult result = mockMvc.perform(get("/api/groups/{groupId}/balances", groupId)
+                        .param("currency", "INR"))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        List<BalanceResponse> balances = objectMapper.readValue(
+                result.getResponse().getContentAsString(),
+                objectMapper.getTypeFactory().constructCollectionType(List.class, BalanceResponse.class));
+
+        BalanceResponse aliceBalance = balances.stream()
+                .filter(balance -> balance.getMemberName().equals("Alice"))
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(aliceBalance.getBalancesByCurrency()).containsKey("USD");
+        assertThat(aliceBalance.getBalancesByCurrency().get("USD")).isEqualByComparingTo("100.00");
     }
 
     private Long createGroup(String name, String description) throws Exception {
@@ -517,6 +708,26 @@ class ExpenseSplitterIntegrationTest {
         return objectMapper.readValue(result.getResponse().getContentAsString(), MemberResponse.class);
     }
 
+    private void addCustomExpenseInCurrency(Long groupId, Long payerId, Long beneficiaryId,
+                                            String amount, String currency, String description) throws Exception {
+        CreateExpenseRequest request = new CreateExpenseRequest();
+        request.setDescription(description);
+        request.setAmount(new BigDecimal(amount));
+        request.setPayerId(payerId);
+        request.setSplitType(SplitType.CUSTOM);
+        request.setCurrency(currency);
+
+        SplitShareRequest split = new SplitShareRequest();
+        split.setMemberId(beneficiaryId);
+        split.setShareAmount(new BigDecimal(amount));
+        request.setSplits(List.of(split));
+
+        mockMvc.perform(post("/api/groups/{groupId}/expenses", groupId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated());
+    }
+
     private void addCustomExpense(Long groupId, Long payerId, Long beneficiaryId,
                                   String amount, String description) throws Exception {
         CreateExpenseRequest request = new CreateExpenseRequest();
@@ -524,6 +735,7 @@ class ExpenseSplitterIntegrationTest {
         request.setAmount(new BigDecimal(amount));
         request.setPayerId(payerId);
         request.setSplitType(SplitType.CUSTOM);
+        request.setCurrency("INR");
 
         SplitShareRequest split = new SplitShareRequest();
         split.setMemberId(beneficiaryId);

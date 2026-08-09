@@ -1,5 +1,6 @@
 package com.expensesplitter.service;
 
+import com.expensesplitter.currency.CurrencySupport;
 import com.expensesplitter.dto.CreateExpenseRequest;
 import com.expensesplitter.dto.ExpenseResponse;
 import com.expensesplitter.dto.SplitShareRequest;
@@ -83,6 +84,7 @@ public class ExpenseService {
         Expense expense = new Expense();
         expense.setDescription(request.getDescription());
         expense.setAmount(request.getAmount());
+        expense.setCurrency(CurrencySupport.normalizeCurrencyCode(request.getCurrency()));
         expense.setSplitType(request.getSplitType());
         expense.setGroup(group);
         expense.setPayer(payer);

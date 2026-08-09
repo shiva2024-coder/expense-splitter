@@ -353,6 +353,34 @@ class ExpenseServiceTest {
                 .hasMessageContaining("Expense not found");
     }
 
+    @Test
+    void createExpense_shouldNormalizeCurrencyCode() {
+        stubGroupAndMembers(List.of(alice, bob));
+        when(memberService.findMemberInGroupOrThrow(1L, 1L)).thenReturn(alice);
+        stubSaveAndTransform();
+
+        CreateExpenseRequest request = expenseRequest("Dinner", "50.00", 1L, SplitType.EQUAL_ALL);
+        request.setCurrency("usd");
+
+        expenseService.createExpense(1L, request);
+
+        verify(expenseRepository).save(expenseCaptor.capture());
+        assertThat(expenseCaptor.getValue().getCurrency()).isEqualTo("USD");
+    }
+
+    @Test
+    void createExpense_invalidCurrency_shouldThrow() {
+        stubGroupAndMembers(List.of(alice, bob));
+        when(memberService.findMemberInGroupOrThrow(1L, 1L)).thenReturn(alice);
+
+        CreateExpenseRequest request = expenseRequest("Dinner", "50.00", 1L, SplitType.EQUAL_ALL);
+        request.setCurrency("ZZZ");
+
+        assertThatThrownBy(() -> expenseService.createExpense(1L, request))
+                .isInstanceOf(BusinessValidationException.class)
+                .hasMessageContaining("Invalid currency code");
+    }
+
     private void stubGroupAndMembers(List<Member> members) {
         when(groupService.findGroupOrThrow(1L)).thenReturn(group);
         List<MemberResponse> memberResponses = members.stream()
@@ -383,6 +411,7 @@ class ExpenseServiceTest {
         request.setAmount(new BigDecimal(amount));
         request.setPayerId(payerId);
         request.setSplitType(splitType);
+        request.setCurrency("INR");
         return request;
     }
 }

@@ -1,5 +1,6 @@
 package com.expensesplitter.service;
 
+import com.expensesplitter.currency.CurrencySupport;
 import com.expensesplitter.dto.CreateGroupRequest;
 import com.expensesplitter.dto.GroupResponse;
 import com.expensesplitter.exception.ResourceNotFoundException;
@@ -46,6 +47,9 @@ public class GroupService {
         Group group = new Group();
         group.setName(request.getName());
         group.setDescription(request.getDescription());
+        group.setDefaultCurrency(request.getDefaultCurrency() == null
+                ? CurrencySupport.DEFAULT_CURRENCY
+                : CurrencySupport.normalizeCurrencyCode(request.getDefaultCurrency()));
         return entityTransformer.toGroupResponse(groupRepository.save(group));
     }
 

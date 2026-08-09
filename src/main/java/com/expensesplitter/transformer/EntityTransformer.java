@@ -33,6 +33,7 @@ public class EntityTransformer {
         response.setId(group.getId());
         response.setName(group.getName());
         response.setDescription(group.getDescription());
+        response.setDefaultCurrency(group.getDefaultCurrency());
         response.setCreatedAt(group.getCreatedAt());
         response.setMemberCount(group.getMembers().size());
         response.setExpenseCount(group.getExpenses().size());
@@ -70,6 +71,7 @@ public class EntityTransformer {
         response.setId(expense.getId());
         response.setDescription(expense.getDescription());
         response.setAmount(expense.getAmount());
+        response.setCurrency(expense.getCurrency());
         response.setSplitType(expense.getSplitType());
         response.setPayer(toMemberResponse(expense.getPayer()));
         response.setCreatedAt(expense.getCreatedAt());

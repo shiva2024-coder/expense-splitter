@@ -7,6 +7,7 @@ public class GroupResponse {
     private Long id;
     private String name;
     private String description;
+    private String defaultCurrency;
     private Instant createdAt;
     private int memberCount;
     private int expenseCount;
@@ -33,6 +34,14 @@ public class GroupResponse {
 
     public void setDescription(String description) {
         this.description = description;
+    }
+
+    public String getDefaultCurrency() {
+        return defaultCurrency;
+    }
+
+    public void setDefaultCurrency(String defaultCurrency) {
+        this.defaultCurrency = defaultCurrency;
     }
 
     public Instant getCreatedAt() {

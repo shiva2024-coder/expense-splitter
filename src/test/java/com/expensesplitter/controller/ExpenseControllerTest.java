@@ -120,6 +120,31 @@ class ExpenseControllerTest {
     }
 
     @Test
+    void createExpense_missingCurrency_returns400() throws Exception {
+        CreateExpenseRequest request = validExpenseRequest();
+        request.setCurrency(null);
+
+        mockMvc.perform(post("/api/groups/1/expenses")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void createExpense_invalidCurrency_returns400() throws Exception {
+        CreateExpenseRequest request = validExpenseRequest();
+        request.setCurrency("ZZZ");
+
+        when(expenseService.createExpense(eq(1L), org.mockito.ArgumentMatchers.any(CreateExpenseRequest.class)))
+                .thenThrow(new BusinessValidationException("Invalid currency code: ZZZ"));
+
+        mockMvc.perform(post("/api/groups/1/expenses")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void getExpenses_returns200() throws Exception {
         ExpenseResponse response = new ExpenseResponse();
         response.setId(1L);
@@ -158,6 +183,7 @@ class ExpenseControllerTest {
         request.setAmount(new BigDecimal("120.00"));
         request.setPayerId(1L);
         request.setSplitType(SplitType.EQUAL_ALL);
+        request.setCurrency("INR");
         return request;
     }
 }

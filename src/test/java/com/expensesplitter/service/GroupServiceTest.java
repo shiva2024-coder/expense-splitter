@@ -16,6 +16,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import org.mockito.ArgumentCaptor;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -29,11 +30,14 @@ class GroupServiceTest {
     @Mock
     private EntityTransformer entityTransformer;
 
+    private ArgumentCaptor<Group> groupCaptor;
+
     private GroupService groupService;
 
     @BeforeEach
     void setUp() {
         groupService = new GroupService(groupRepository, entityTransformer);
+        groupCaptor = ArgumentCaptor.forClass(Group.class);
     }
 
     @Test
@@ -58,7 +62,56 @@ class GroupServiceTest {
 
         assertThat(result.getId()).isEqualTo(1L);
         assertThat(result.getName()).isEqualTo("Trip");
-        verify(groupRepository).save(any(Group.class));
+        verify(groupRepository).save(groupCaptor.capture());
+    }
+
+    @Test
+    void createGroup_withoutDefaultCurrency_shouldDefaultToInr() {
+        CreateGroupRequest request = new CreateGroupRequest();
+        request.setName("Trip");
+
+        Group saved = new Group();
+        saved.setId(1L);
+        saved.setName("Trip");
+        saved.setDefaultCurrency("INR");
+
+        when(groupRepository.save(any(Group.class))).thenReturn(saved);
+        when(entityTransformer.toGroupResponse(saved)).thenReturn(new GroupResponse());
+
+        groupService.createGroup(request);
+
+        verify(groupRepository).save(groupCaptor.capture());
+        assertThat(groupCaptor.getValue().getDefaultCurrency()).isEqualTo("INR");
+    }
+
+    @Test
+    void createGroup_withDefaultCurrency_shouldNormalizeCode() {
+        CreateGroupRequest request = new CreateGroupRequest();
+        request.setName("Trip");
+        request.setDefaultCurrency("thb");
+
+        Group saved = new Group();
+        saved.setId(1L);
+        saved.setDefaultCurrency("THB");
+
+        when(groupRepository.save(any(Group.class))).thenReturn(saved);
+        when(entityTransformer.toGroupResponse(saved)).thenReturn(new GroupResponse());
+
+        groupService.createGroup(request);
+
+        verify(groupRepository).save(groupCaptor.capture());
+        assertThat(groupCaptor.getValue().getDefaultCurrency()).isEqualTo("THB");
+    }
+
+    @Test
+    void createGroup_withInvalidDefaultCurrency_shouldThrow() {
+        CreateGroupRequest request = new CreateGroupRequest();
+        request.setName("Trip");
+        request.setDefaultCurrency("ZZZ");
+
+        assertThatThrownBy(() -> groupService.createGroup(request))
+                .isInstanceOf(com.expensesplitter.exception.BusinessValidationException.class)
+                .hasMessageContaining("Invalid currency code");
     }
 
     @Test

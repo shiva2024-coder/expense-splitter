@@ -1,5 +1,6 @@
 package com.expensesplitter.support;
 
+import com.expensesplitter.currency.CurrencySupport;
 import com.expensesplitter.model.Expense;
 import com.expensesplitter.model.ExpenseSplit;
 import com.expensesplitter.model.Group;
@@ -37,6 +38,7 @@ public final class TestDataFactory {
         expense.setPayer(payer);
         expense.setDescription(description);
         expense.setAmount(new BigDecimal(amount));
+        expense.setCurrency(CurrencySupport.DEFAULT_CURRENCY);
         expense.setSplitType(splitType);
         return expense;
     }

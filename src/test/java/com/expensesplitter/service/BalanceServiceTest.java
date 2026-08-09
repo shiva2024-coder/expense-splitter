@@ -1,5 +1,6 @@
 package com.expensesplitter.service;
 
+import com.expensesplitter.currency.ExchangeRateService;
 import com.expensesplitter.dto.BalanceResponse;
 import com.expensesplitter.model.Expense;
 import com.expensesplitter.model.ExpenseSplit;
@@ -19,6 +20,9 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -33,6 +37,9 @@ class BalanceServiceTest {
     @Mock
     private MemberService memberService;
 
+    @Mock
+    private ExchangeRateService exchangeRateService;
+
     @InjectMocks
     private BalanceService balanceService;
 
@@ -43,11 +50,12 @@ class BalanceServiceTest {
 
     @BeforeEach
     void setUp() {
-        balanceService = new BalanceService(expenseRepository, groupService, memberService);
+        balanceService = new BalanceService(expenseRepository, groupService, memberService, exchangeRateService);
 
         group = new Group();
         group.setId(1L);
         group.setName("Bangkok Trip");
+        group.setDefaultCurrency("INR");
 
         alice = member(1L, "Alice");
         bob = member(2L, "Bob");
@@ -56,6 +64,7 @@ class BalanceServiceTest {
 
     @Test
     void getBalances_shouldCalculateNetBalancesFromExpenses() {
+        stubIdentityConversion();
         when(groupService.findGroupOrThrow(1L)).thenReturn(group);
         when(memberService.getMembers(1L)).thenReturn(List.of(
                 new com.expensesplitter.dto.MemberResponse(1L, "Alice"),
@@ -106,6 +115,7 @@ class BalanceServiceTest {
 
     @Test
     void getBalances_payerAlsoInSplit_shouldNetCorrectly() {
+        stubIdentityConversion();
         Member bobMember = member(2L, "Bob");
         when(groupService.findGroupOrThrow(1L)).thenReturn(group);
         when(memberService.getMembers(1L)).thenReturn(List.of(
@@ -117,6 +127,7 @@ class BalanceServiceTest {
 
         Expense expense = new Expense();
         expense.setAmount(new BigDecimal("100.00"));
+        expense.setCurrency("INR");
         expense.setGroup(group);
         expense.setPayer(alice);
         ExpenseSplit aliceSplit = new ExpenseSplit();
@@ -140,6 +151,7 @@ class BalanceServiceTest {
 
     @Test
     void getBalances_multipleExpenses_shouldAccumulate() {
+        stubIdentityConversion();
         when(groupService.findGroupOrThrow(1L)).thenReturn(group);
         when(memberService.getMembers(1L)).thenReturn(List.of(
                 new com.expensesplitter.dto.MemberResponse(1L, "Alice"),
@@ -158,12 +170,68 @@ class BalanceServiceTest {
         assertThat(findBalance(balances, "Bob")).isEqualByComparingTo("10.00");
     }
 
+    @Test
+    void getBalances_withExplicitSettlementCurrency_shouldConvert() {
+        when(groupService.findGroupOrThrow(1L)).thenReturn(group);
+        when(memberService.getMembers(1L)).thenReturn(List.of(
+                new com.expensesplitter.dto.MemberResponse(1L, "Alice"),
+                new com.expensesplitter.dto.MemberResponse(2L, "Bob")
+        ));
+        when(memberService.findMemberInGroupOrThrow(1L, 1L)).thenReturn(alice);
+        when(memberService.findMemberInGroupOrThrow(1L, 2L)).thenReturn(bob);
+        when(expenseRepository.findByGroupIdWithSplits(1L)).thenReturn(List.of(
+                expenseInCurrency(alice, bob, "100.00", "USD")
+        ));
+        when(exchangeRateService.convert(new BigDecimal("100.00"), "USD", "INR"))
+                .thenReturn(new BigDecimal("8300.00"));
+        when(exchangeRateService.convert(new BigDecimal("-100.00"), "USD", "INR"))
+                .thenReturn(new BigDecimal("-8300.00"));
+
+        List<BalanceResponse> balances = balanceService.getBalances(1L, "INR");
+
+        BalanceResponse aliceBalance = balances.stream()
+                .filter(balance -> balance.getMemberName().equals("Alice"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(aliceBalance.getCurrency()).isEqualTo("INR");
+        assertThat(aliceBalance.getNetBalance()).isEqualByComparingTo("8300.00");
+        assertThat(aliceBalance.getBalancesByCurrency()).containsEntry("USD", new BigDecimal("100.00"));
+    }
+
+    @Test
+    void getBalances_blankSettlementCurrency_shouldUseGroupDefault() {
+        when(groupService.findGroupOrThrow(1L)).thenReturn(group);
+        when(memberService.getMembers(1L)).thenReturn(List.of(
+                new com.expensesplitter.dto.MemberResponse(1L, "Alice")
+        ));
+        when(memberService.findMemberInGroupOrThrow(1L, 1L)).thenReturn(alice);
+        when(expenseRepository.findByGroupIdWithSplits(1L)).thenReturn(List.of());
+
+        List<BalanceResponse> balances = balanceService.getBalances(1L, "   ");
+
+        assertThat(balances.get(0).getCurrency()).isEqualTo("INR");
+    }
+
+    @Test
+    void getBalances_invalidSettlementCurrency_shouldThrow() {
+        when(groupService.findGroupOrThrow(1L)).thenReturn(group);
+
+        assertThatThrownBy(() -> balanceService.getBalances(1L, "ZZZ"))
+                .isInstanceOf(com.expensesplitter.exception.BusinessValidationException.class)
+                .hasMessageContaining("Invalid currency code");
+    }
+
     private BigDecimal findBalance(List<BalanceResponse> balances, String name) {
         return balances.stream()
                 .filter(balance -> balance.getMemberName().equals(name))
                 .findFirst()
                 .orElseThrow()
                 .getNetBalance();
+    }
+
+    private void stubIdentityConversion() {
+        when(exchangeRateService.convert(any(BigDecimal.class), anyString(), anyString()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
     }
 
     private Member member(Long id, String name) {
@@ -178,6 +246,7 @@ class BalanceServiceTest {
         Expense expense = new Expense();
         expense.setDescription("Transfer");
         expense.setAmount(new BigDecimal(amount));
+        expense.setCurrency("INR");
         expense.setSplitType(SplitType.CUSTOM);
         expense.setGroup(group);
         expense.setPayer(payer);
@@ -188,6 +257,12 @@ class BalanceServiceTest {
         split.setShareAmount(new BigDecimal(amount));
         expense.getSplits().add(split);
 
+        return expense;
+    }
+
+    private Expense expenseInCurrency(Member payer, Member beneficiary, String amount, String currency) {
+        Expense expense = expense(payer, beneficiary, amount);
+        expense.setCurrency(currency);
         return expense;
     }
 }

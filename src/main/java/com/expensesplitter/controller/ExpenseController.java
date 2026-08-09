@@ -58,7 +58,8 @@ public class ExpenseController {
     @Operation(
             summary = "Record an expense",
             description = "Creates a shared expense for a group. Specify the payer, total amount, "
-                    + "and how the cost should be split. Balances are derived from recorded expenses."
+                    + "ISO 4217 currency code, and how the cost should be split. Balances are "
+                    + "derived from recorded expenses and can later be settled in another currency."
     )
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Expense recorded successfully"),
