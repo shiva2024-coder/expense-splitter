@@ -7,3 +7,13 @@ target/
 *.log
 logs/
 .DS_Store
+build/
+dist/
+node_modules/
+__pycache__/
+*.class
+*.pyc
+log.txt
+.env
+.env.*
+!.env.example
